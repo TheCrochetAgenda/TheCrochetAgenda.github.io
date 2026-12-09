@@ -363,5 +363,241 @@
     carouselEl.addEventListener('slide.bs.carousel', () => { if (isPaused) togglePaused(); });
   </script>
 
+
+  <!-- ─── From here until end of <body> is the snowflake animation ─── -->
+  <!-- https://www.kirupa.com/html5/the_falling_snow_effect.htm -->
+  <style>
+    #snowflakeContainer {
+      position: absolute;
+      left: 0px;
+      top: 0px;
+      display: none;
+    }
+
+    .snowflake {
+      position: fixed;
+      left: 0px;
+      top: 0px;
+      user-select: none;
+      z-index: 99;
+      pointer-events: none;
+      width: 30px;
+      filter: brightness(10) drop-shadow(0px 2px 1px #646464);
+    }
+  </style>
+  <div id="snowflakeContainer" aria-hidden="true">
+  <img class="snowflake" src="https://www.kirupa.com/icon/2744.svg" alt="">
+</div>
+
+  <script>
+    // Array to store our Snowflake objects
+    let snowflakes = [];
+
+    // Global variables to store our browser's window size
+    let browserWidth;
+    let browserHeight;
+
+    // Specify the number of snowflakes you want visible
+    let numberOfSnowflakes = 10;
+
+    // Flag to reset the position of the snowflakes
+    let resetPosition = false;
+
+    // The element that holds all of our snowflakes
+    let snowflakeContainer;
+
+    // Keep track of the animation loop and when its last frame ran
+    let animationID = null;
+    let previousTime;
+
+    // At 60 frames per second, one frame lasts about 16.67 milliseconds
+    let frameDuration = 1000 / 60;
+
+    // Handle accessibility
+    let enableAnimations = false;
+    let reduceMotionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+
+    // Handle animation accessibility preferences
+    function setAccessibilityState() {
+      enableAnimations = !reduceMotionQuery.matches;
+      updateAnimationState();
+    }
+
+    //
+    // It all starts here...
+    //
+    function setup() {
+      generateSnowflakes();
+      setAccessibilityState();
+
+      reduceMotionQuery.addEventListener("change", setAccessibilityState);
+      document.addEventListener("visibilitychange", updateAnimationState);
+      window.addEventListener("resize", setResetFlag);
+    }
+
+    //
+    // Constructor for our Snowflake object
+    //
+    class Snowflake {
+      constructor(element, speed, xPos, yPos) {
+        // set initial snowflake properties
+        this.element = element;
+        this.speed = speed;
+        this.xPos = xPos;
+        this.yPos = yPos;
+        this.scale = 1;
+
+        // declare variables used for snowflake's motion
+        this.counter = 0;
+        this.sign = Math.random() < 0.5 ? 1 : -1;
+
+        // setting an initial opacity and size for our snowflake
+        this.element.style.opacity = (0.95 + Math.random()) / 3;
+      }
+
+      // The function responsible for actually moving our snowflake
+      update(delta) {
+        // using some trigonometry to determine our x and y position
+        this.counter += (this.speed / 5000) * delta;
+        this.xPos += (this.sign * this.speed * Math.cos(this.counter) * delta) / 40;
+        this.yPos += (Math.sin(this.counter) / 40 + this.speed / 30) * delta;
+        this.scale = 0.5 + Math.abs((10 * Math.cos(this.counter)) / 20);
+
+        // setting our snowflake's position
+        setTransform(
+          Math.round(this.xPos),
+          Math.round(this.yPos),
+          this.scale,
+          this.element
+        );
+
+        // if snowflake goes below the browser window, move it back to the top
+        if (this.yPos > browserHeight) {
+          this.yPos = -50;
+        }
+      }
+    }
+
+    //
+    // A performant way to set your snowflake's position and size
+    //
+    function setTransform(xPos, yPos, scale, el) {
+      el.style.transform = `translate3d(${xPos}px, ${yPos}px, 0) scale(${scale}, ${scale})`;
+    }
+
+    //
+    // The function responsible for creating the snowflakes
+    //
+    function generateSnowflakes() {
+      // get our snowflake element from the DOM and store it
+      let originalSnowflake = document.querySelector(".snowflake");
+
+      // access our snowflake element's parent container
+      snowflakeContainer = originalSnowflake.parentNode;
+
+      // get our browser's size
+      browserWidth = document.documentElement.clientWidth;
+      browserHeight = document.documentElement.clientHeight;
+
+      // create each individual snowflake
+      for (let i = 0; i < numberOfSnowflakes; i++) {
+        // clone our original snowflake and add it to snowflakeContainer
+        let snowflakeClone = originalSnowflake.cloneNode(true);
+        snowflakeContainer.appendChild(snowflakeClone);
+
+        // set our snowflake's initial position and related properties
+        let initialXPos = getPosition(50, browserWidth);
+        let initialYPos = getPosition(50, browserHeight);
+        let speed = 5 + Math.random() * 40;
+
+        // create our Snowflake object
+        let snowflakeObject = new Snowflake(
+          snowflakeClone,
+          speed,
+          initialXPos,
+          initialYPos
+        );
+        snowflakes.push(snowflakeObject);
+      }
+
+      // remove the original snowflake because we no longer need it visible
+      snowflakeContainer.removeChild(originalSnowflake);
+    }
+
+    //
+    // Start or stop the snow based on the motion preference and the page's visibility
+    //
+    function updateAnimationState() {
+      snowflakeContainer.style.display = enableAnimations ? "block" : "none";
+
+      let shouldAnimate = enableAnimations && document.visibilityState === "visible";
+
+      if (shouldAnimate && animationID === null) {
+        previousTime = undefined;
+        animationID = requestAnimationFrame(moveSnowflakes);
+      } else if (!shouldAnimate && animationID !== null) {
+        cancelAnimationFrame(animationID);
+        animationID = null;
+      }
+    }
+
+    //
+    // Responsible for moving each snowflake by calling its update function
+    //
+    function moveSnowflakes(currentTime) {
+      // the first frame after starting has no earlier frame to compare against
+      if (previousTime === undefined) {
+        previousTime = currentTime;
+      }
+
+      // how many 60fps frames' worth of time have passed since the last frame,
+      // capped at 3 so a hiccup doesn't make every snowflake jump
+      let delta = Math.min((currentTime - previousTime) / frameDuration, 3);
+      previousTime = currentTime;
+
+      // Reset the position of all the snowflakes to a new value
+      if (resetPosition) {
+        browserWidth = document.documentElement.clientWidth;
+        browserHeight = document.documentElement.clientHeight;
+
+        for (let snowflake of snowflakes) {
+          snowflake.xPos = getPosition(50, browserWidth);
+          snowflake.yPos = getPosition(50, browserHeight);
+        }
+
+        resetPosition = false;
+      }
+
+      for (let snowflake of snowflakes) {
+        snowflake.update(delta);
+      }
+
+      animationID = requestAnimationFrame(moveSnowflakes);
+    }
+
+    //
+    // This function returns a number between -offset and (size + offset)
+    //
+    function getPosition(offset, size) {
+      return Math.round(-1 * offset + Math.random() * (size + 2 * offset));
+    }
+
+    //
+    // Trigger a reset of all the snowflakes' positions
+    //
+    function setResetFlag(e) {
+      resetPosition = true;
+    }
+
+    //
+    // Kick everything off once the page's HTML has loaded
+    //
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", setup);
+    } else {
+      setup();
+    }
+  </script>
+
 </body>
 </html>
